@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Image Metadata Tool</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f0f13;color:#e2e2e2;min-height:100vh}
+  header{background:#1a1a24;border-bottom:1px solid #2a2a3a;padding:18px 32px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:1.3rem;font-weight:600;color:#fff}
+  header span{font-size:.85rem;color:#888;margin-left:4px}
+  .container{max-width:900px;margin:40px auto;padding:0 20px}
+  .drop-zone{border:2px dashed #3a3a50;border-radius:14px;padding:48px 24px;text-align:center;cursor:pointer;transition:.2s;background:#14141e}
+  .drop-zone:hover,.drop-zone.drag{border-color:#7c6af7;background:#1a1830}
+  .drop-zone svg{opacity:.4;margin-bottom:12px}
+  .drop-zone p{color:#888;font-size:.95rem}
+  .drop-zone p strong{color:#bbb}
+  #file-input{display:none}
+  .preview-wrap{display:none;margin-top:24px;background:#14141e;border-radius:14px;overflow:hidden;border:1px solid #2a2a3a}
+  .preview-header{display:flex;align-items:center;gap:12px;padding:14px 20px;background:#1a1a24;border-bottom:1px solid #2a2a3a}
+  .preview-header img{width:48px;height:48px;object-fit:cover;border-radius:8px}
+  .preview-header .fname{font-weight:600;font-size:.95rem}
+  .preview-header .fmeta{font-size:.8rem;color:#888}
+  .tabs{display:flex;gap:4px;padding:12px 16px;background:#14141e;border-bottom:1px solid #2a2a3a}
+  .tab{padding:7px 18px;border-radius:8px;cursor:pointer;font-size:.88rem;color:#888;transition:.15s;border:none;background:none}
+  .tab:hover{color:#ccc;background:#1e1e2e}
+  .tab.active{background:#7c6af7;color:#fff}
+  .panel{display:none;padding:20px}
+  .panel.active{display:block}
+
+  /* Read panel */
+  .meta-table{width:100%;border-collapse:collapse;font-size:.88rem}
+  .meta-table th{text-align:left;padding:8px 12px;color:#7c6af7;font-weight:600;border-bottom:1px solid #2a2a3a;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em}
+  .meta-table td{padding:8px 12px;border-bottom:1px solid #1e1e2e;vertical-align:top}
+  .meta-table td:first-child{color:#aaa;width:38%}
+  .meta-table td:last-child{color:#e2e2e2;word-break:break-all}
+  .section-label{padding:10px 12px 4px;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:#555;font-weight:700}
+  .no-meta{color:#666;font-size:.9rem;padding:12px}
+
+  /* Write panel */
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .form-group{display:flex;flex-direction:column;gap:5px}
+  .form-group.full{grid-column:1/-1}
+  label{font-size:.8rem;color:#888;font-weight:500}
+  input,select,textarea{background:#1e1e2e;border:1px solid #2a2a3a;border-radius:8px;padding:9px 12px;color:#e2e2e2;font-size:.88rem;outline:none;transition:.15s;font-family:inherit}
+  input:focus,select:focus,textarea:focus{border-color:#7c6af7}
+  textarea{resize:vertical;min-height:70px}
+  .gps-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .btn{padding:10px 22px;border-radius:9px;border:none;cursor:pointer;font-size:.9rem;font-weight:600;transition:.15s}
+  .btn-primary{background:#7c6af7;color:#fff}
+  .btn-primary:hover{background:#6a58e0}
+  .btn-danger{background:#e05555;color:#fff}
+  .btn-danger:hover{background:#c94444}
+  .btn-magic{background:linear-gradient(135deg,#f7a26a,#e05599);color:#fff}
+  .btn-magic:hover{opacity:.9}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+  .toast{position:fixed;bottom:24px;right:24px;background:#1e1e2e;border:1px solid #3a3a50;border-radius:10px;padding:12px 20px;font-size:.88rem;color:#e2e2e2;z-index:999;opacity:0;transform:translateY(10px);transition:.3s;pointer-events:none}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.success{border-color:#4caf50;color:#81c784}
+  .toast.error{border-color:#e05555;color:#ef9a9a}
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle;margin-right:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .info-box{background:#1a1830;border:1px solid #3a2a6a;border-radius:10px;padding:14px 18px;font-size:.85rem;color:#aaa;margin-bottom:16px}
+  .info-box strong{color:#c4b5fd}
+</style>
+</head>
+<body>
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#7c6af7" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+  <h1>Image Metadata Tool</h1>
+  <span>Read · Edit · Strip · Randomize</span>
+</header>
+
+<div class="container">
+  <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#7c6af7" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <p><strong>Drop an image here</strong> or click to browse</p>
+    <p style="margin-top:6px;font-size:.8rem">JPEG · PNG · WEBP — up to 50 MB</p>
+  </div>
+  <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.webp"/>
+
+  <div class="preview-wrap" id="preview-wrap">
+    <div class="preview-header">
+      <img id="thumb" src="" alt=""/>
+      <div>
+        <div class="fname" id="fname"></div>
+        <div class="fmeta" id="fmeta"></div>
+      </div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('read')">Read Metadata</button>
+      <button class="tab" onclick="switchTab('write')">Edit Metadata</button>
+      <button class="tab" onclick="switchTab('strip')">Strip Metadata</button>
+      <button class="tab" onclick="switchTab('randomize')">Randomize</button>
+    </div>
+
+    <!-- READ -->
+    <div class="panel active" id="panel-read">
+      <div id="meta-output"><p class="no-meta">Loading metadata...</p></div>
+    </div>
+
+    <!-- WRITE -->
+    <div class="panel" id="panel-write">
+      <div class="info-box">Fill in any fields you want to set. Leave blank to keep existing values.</div>
+      <form id="write-form">
+        <div class="form-grid">
+          <div class="form-group"><label>Title</label><input name="title" placeholder="e.g. Sunset at Marina"/></div>
+          <div class="form-group"><label>Author</label><input name="author" placeholder="e.g. Priya S."/></div>
+          <div class="form-group full"><label>Description</label><textarea name="description" placeholder="A short caption or description"></textarea></div>
+          <div class="form-group"><label>Copyright</label><input name="copyright" placeholder="© 2026 Your Name"/></div>
+          <div class="form-group"><label>Software</label><input name="software" placeholder="e.g. Lightroom"/></div>
+          <div class="form-group"><label>Keywords (comma-separated)</label><input name="keywords" placeholder="travel,sunset,india"/></div>
+          <div class="form-group"><label>Date Taken (YYYY:MM:DD HH:MM:SS)</label><input name="date" placeholder="2026:04:11 18:30:00"/></div>
+          <div class="form-group"><label>Star Rating (0–5)</label><select name="rating"><option value="">— none —</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+          <div class="form-group"><label>Camera Make</label><input name="make" placeholder="e.g. Apple, Canon"/></div>
+          <div class="form-group"><label>Camera Model</label><input name="model" placeholder="e.g. iPhone 15 Pro"/></div>
+          <div class="form-group"><label>Lens Make</label><input name="lens_make" placeholder="e.g. Sony"/></div>
+          <div class="form-group"><label>Lens Model</label><input name="lens_model" placeholder="e.g. FE 24-70mm F2.8"/></div>
+        </div>
+        <div class="gps-row" style="margin-top:12px">
+          <div class="form-group"><label>GPS Latitude</label><input name="lat" type="number" step="any" placeholder="13.0827"/></div>
+          <div class="form-group"><label>GPS Longitude</label><input name="lon" type="number" step="any" placeholder="80.2707"/></div>
+          <div class="form-group"><label>Altitude (m)</label><input name="alt" type="number" step="any" placeholder="10"/></div>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary" id="write-btn">Save &amp; Download</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- STRIP -->
+    <div class="panel" id="panel-strip">
+      <div class="info-box">This will remove <strong>all EXIF, GPS, and embedded metadata</strong> from the image and give you a clean copy.</div>
+      <div class="actions">
+        <button class="btn btn-danger" id="strip-btn" onclick="doStrip()">Strip &amp; Download</button>
+      </div>
+    </div>
+
+    <!-- RANDOMIZE -->
+    <div class="panel" id="panel-randomize">
+      <div class="info-box">Injects <strong>realistic random metadata</strong> — random device, GPS location, author, date, and more. Great for testing.</div>
+      <div class="actions">
+        <button class="btn btn-magic" id="rand-btn" onclick="doRandomize()">Randomize &amp; Download</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let currentFile = null;
+
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+
+function handleFile(file) {
+  if (!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!['jpg','jpeg','png','webp'].includes(ext)) { toast('Unsupported file type', 'error'); return; }
+  currentFile = file;
+  document.getElementById('fname').textContent = file.name;
+  document.getElementById('fmeta').textContent = (file.size / 1024).toFixed(1) + ' KB · ' + file.type;
+  const reader = new FileReader();
+  reader.onload = e => document.getElementById('thumb').src = e.target.result;
+  reader.readAsDataURL(file);
+  document.getElementById('preview-wrap').style.display = 'block';
+  switchTab('read');
+  loadMeta();
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const names = ['read','write','strip','randomize'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+}
+
+async function loadMeta() {
+  const fd = new FormData(); fd.append('image', currentFile);
+  document.getElementById('meta-output').innerHTML = '<p class="no-meta"><span class="spinner"></span>Reading metadata...</p>';
+  try {
+    const res = await fetch('/api/read', { method: 'POST', body: fd });
+    const data = await res.json();
+    renderMeta(data);
+  } catch(e) { document.getElementById('meta-output').innerHTML = '<p class="no-meta">Failed to read metadata.</p>'; }
+}
+
+function renderMeta(data) {
+  let html = '<table class="meta-table"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>';
+  const core = ['file','format','mode','size','file_size'];
+  for (const k of core) {
+    if (data[k]) html += `<tr><td>${k.replace('_',' ')}</td><td>${esc(String(data[k]))}</td></tr>`;
+  }
+  if (data.exif && typeof data.exif === 'object') {
+    html += `<tr><td colspan="2" class="section-label">EXIF</td></tr>`;
+    for (const [k,v] of Object.entries(data.exif)) {
+      html += `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`;
+    }
+  } else if (data.exif) {
+    html += `<tr><td>EXIF</td><td>${esc(String(data.exif))}</td></tr>`;
+  }
+  if (data.png_text) {
+    html += `<tr><td colspan="2" class="section-label">PNG Text</td></tr>`;
+    for (const [k,v] of Object.entries(data.png_text)) {
+      html += `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`;
+    }
+  }
+  html += '</tbody></table>';
+  document.getElementById('meta-output').innerHTML = html;
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+document.getElementById('write-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!currentFile) return;
+  const btn = document.getElementById('write-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Processing...';
+  const fd = new FormData(e.target);
+  fd.append('image', currentFile);
+  try {
+    const res = await fetch('/api/write', { method: 'POST', body: fd });
+    if (!res.ok) { const d = await res.json(); toast(d.error || 'Error', 'error'); return; }
+    downloadBlob(await res.blob(), 'edited_' + currentFile.name);
+    toast('Metadata saved and downloaded', 'success');
+  } catch(err) { toast('Request failed', 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Save & Download'; }
+});
+
+async function doStrip() {
+  if (!currentFile) return;
+  const btn = document.getElementById('strip-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Stripping...';
+  const fd = new FormData(); fd.append('image', currentFile);
+  try {
+    const res = await fetch('/api/strip', { method: 'POST', body: fd });
+    if (!res.ok) { toast('Error stripping metadata', 'error'); return; }
+    downloadBlob(await res.blob(), 'stripped_' + currentFile.name);
+    toast('Metadata stripped and downloaded', 'success');
+  } catch(e) { toast('Request failed', 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Strip & Download'; }
+}
+
+async function doRandomize() {
+  if (!currentFile) return;
+  const btn = document.getElementById('rand-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>Randomizing...';
+  const fd = new FormData(); fd.append('image', currentFile);
+  try {
+    const res = await fetch('/api/randomize', { method: 'POST', body: fd });
+    if (!res.ok) { toast('Error randomizing', 'error'); return; }
+    downloadBlob(await res.blob(), 'randomized_' + currentFile.name);
+    toast('Randomized metadata applied and downloaded', 'success');
+  } catch(e) { toast('Request failed', 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Randomize & Download'; }
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function toast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+</script>
+</body>
+</html>
